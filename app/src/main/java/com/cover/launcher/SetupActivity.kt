@@ -61,6 +61,17 @@ class SetupActivity : AppCompatActivity() {
             12f, dim = true
         )
 
+        addText("Màn hình ngoài", 16f, bold = true)
+        val prefs = LauncherPrefs(this)
+        addButton("Tự bấm nút ⤢ (full màn): " + if (prefs.autoExpand) "BẬT" else "TẮT") {
+            prefs.autoExpand = !prefs.autoExpand
+            render()
+        }
+        addText(
+            "Khi app bị Samsung thu nhỏ (dải đen ở đáy), Foldless tự bấm nút ⤢ giúp. Cần Shizuku.",
+            12f, dim = true
+        )
+
         addText("Hình nền", 16f, bold = true)
         addButton("Chọn hình nền") { pickImage.launch("image/*") }
         addButton("Xóa hình nền") {

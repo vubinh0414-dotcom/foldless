@@ -210,6 +210,11 @@ class MainActivity : AppCompatActivity(), DragHost {
         signalMonitor.start()
         applyWallpaper()
         refreshApps(false)
+
+        val did = display?.displayId ?: Display.DEFAULT_DISPLAY
+        if (did != Display.DEFAULT_DISPLAY && prefs.autoExpand && ShizukuShell.ready()) {
+            Thread { ShizukuShell.expandIfLetterboxed(did, packageName) }.start()
+        }
     }
 
     override fun onStop() {
@@ -296,7 +301,12 @@ class MainActivity : AppCompatActivity(), DragHost {
     private fun rebuildPages() {
         val h = pager.height
         if (h <= 0) return
-        val rows = ROWS
+        val onCover = (display?.displayId ?: Display.DEFAULT_DISPLAY) != Display.DEFAULT_DISPLAY
+        // Màn ngoài: 3 hàng. Màn trong (cao, hẹp): nhiều hàng hơn, ô gần vuông cho dễ kéo thả
+        val rows = if (onCover) ROWS else {
+            val cellW = pager.width.toFloat() / COLUMNS
+            maxOf(ROWS, Math.round(h / (cellW * 1.25f)))
+        }
         val cellH = h / rows
         val pages = entries.chunked(rows * COLUMNS)
         val keep = pager.currentItem.coerceAtMost(maxOf(0, pages.size - 1))
@@ -479,7 +489,7 @@ class MainActivity : AppCompatActivity(), DragHost {
             return
         }
         val labels = Array<CharSequence>(items.size) { i ->
-            items[i].label + (if (items[i].isWork) " (work)" else "")
+            items[i].label + (if (items[i].isDual) " (dual)" else if (items[i].isWork) " (work)" else "")
         }
         val checked = BooleanArray(items.size)
         AlertDialog.Builder(this)
@@ -742,7 +752,11 @@ class MainActivity : AppCompatActivity(), DragHost {
             } catch (e: Throwable) {
                 "Shizuku lỗi: ${e.javaClass.simpleName}"
             }
-            if (msg != null) runOnUiThread { toast(msg) }
+            if (msg != null) {
+                runOnUiThread { toast(msg) }
+            } else if (prefs.autoExpand) {
+                Thread { ShizukuShell.expandIfLetterboxed(displayId, item.component.packageName) }.start()
+            }
         }
     }
 

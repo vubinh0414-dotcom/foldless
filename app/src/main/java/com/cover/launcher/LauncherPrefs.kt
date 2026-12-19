@@ -23,6 +23,13 @@ class LauncherPrefs(ctx: Context) {
             sp.edit().putString(KEY_ORDER, value.joinToString("\n")).apply()
         }
 
+    /** Tự bấm nút ⤢ của Samsung (qua Shizuku) khi app bị letterbox trên màn hình ngoài. */
+    var autoExpand: Boolean
+        get() = sp.getBoolean(KEY_EXPAND, true)
+        set(value) {
+            sp.edit().putBoolean(KEY_EXPAND, value).apply()
+        }
+
     fun loadFolders(): MutableList<FolderData> {
         val s = sp.getString(KEY_FOLDERS, null) ?: return mutableListOf()
         return try {
@@ -55,5 +62,6 @@ class LauncherPrefs(ctx: Context) {
         const val KEY_HIDDEN = "hidden"
         const val KEY_FOLDERS = "folders"
         const val KEY_ORDER = "order"
+        const val KEY_EXPAND = "autoExpand"
     }
 }

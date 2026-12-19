@@ -17,7 +17,7 @@ object RoundIcon {
     const val SIZE = 192
     private val PLATE = Color.rgb(58, 58, 60)
 
-    fun make(ctx: Context, src: Drawable, work: Boolean): Drawable {
+    fun make(ctx: Context, src: Drawable, work: Boolean, dual: Boolean = false): Drawable {
         val s = SIZE.toFloat()
         val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -48,8 +48,26 @@ object RoundIcon {
         }
         c.restore()
 
-        if (work) drawWorkBadge(ctx, c, s)
+        if (dual) drawDualBadge(c, s) else if (work) drawWorkBadge(ctx, c, s)
         return BitmapDrawable(ctx.resources, bmp)
+    }
+
+    /** App trong Dual Messenger: huy hiệu cam có số 2, khác huy hiệu xanh cặp táp của work profile. */
+    private fun drawDualBadge(c: Canvas, s: Float) {
+        val r = s * 0.21f
+        val cx = s - r
+        val cy = s - r
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.WHITE
+        c.drawCircle(cx, cy, r, p)
+        p.color = Color.rgb(245, 124, 0)
+        c.drawCircle(cx, cy, r - s * 0.025f, p)
+        p.color = Color.WHITE
+        p.textAlign = Paint.Align.CENTER
+        p.isFakeBoldText = true
+        p.textSize = r * 1.25f
+        val y = cy - (p.descent() + p.ascent()) / 2f
+        c.drawText("2", cx, y, p)
     }
 
     private fun drawWorkBadge(ctx: Context, c: Canvas, s: Float) {

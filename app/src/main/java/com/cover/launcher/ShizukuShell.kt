@@ -54,6 +54,48 @@ object ShizukuShell {
         return p.waitFor() to out
     }
 
+    /**
+     * App trên màn hình ngoài bị Samsung letterbox (letterboxReason=DISPLAY_CUTOUT) cho tới khi bấm nút ⤢.
+     * Chờ app lên foreground, nếu đang letterbox thì bấm nút ⤢ (giữa đáy màn hình ngoài 948x1048).
+     * Gọi trên luồng nền riêng, có thể mất vài giây.
+     */
+    fun expandIfLetterboxed(displayId: Int, pkg: String) {
+        repeat(8) {
+            Thread.sleep(450)
+            val out = try {
+                exec("dumpsys activity activities | grep -E 'topResumedActivity=|Hist  #0|areBoundsLetterboxed'").second
+            } catch (_: Throwable) {
+                return
+            }
+            when (letterboxState(out, pkg)) {
+                true -> {
+                    try {
+                        exec("input -d $displayId tap 489 998")
+                    } catch (_: Throwable) {
+                    }
+                    return
+                }
+                false -> return
+                null -> Unit
+            }
+        }
+    }
+
+    /** true: đang letterbox, false: không, null: app chưa ở foreground hoặc không đọc được. */
+    private fun letterboxState(dump: String, pkg: String): Boolean? {
+        val lines = dump.lines()
+        val top = lines.firstOrNull { it.contains("topResumedActivity=") } ?: return null
+        val m = Regex("ActivityRecord\\{(\\w+) u\\d+ ([^/ ]+)/").find(top) ?: return null
+        if (m.groupValues[2] != pkg) return null
+        val id = m.groupValues[1]
+        val i = lines.indexOfFirst { it.contains("Hist  #0") && it.contains("{$id ") }
+        if (i < 0) return null
+        for (j in i + 1 until minOf(i + 4, lines.size)) {
+            if (lines[j].contains("areBoundsLetterboxed")) return lines[j].contains("=true")
+        }
+        return null
+    }
+
     /** Mở activity trên màn hình displayId. userId khác 0 dùng cho app work profile. */
     fun startOnDisplay(
         displayId: Int,
