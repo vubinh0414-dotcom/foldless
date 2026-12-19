@@ -2,5 +2,6 @@
 <resources>
     <string name="app_name">Foldless</string>
     <string name="setup_label">Foldless - Cài đặt</string>
-    <string name="a11y_desc">Foldless dùng dịch vụ trợ năng để phát hiện khi bạn về màn hình chính.</string>
+    <!-- Giữ lại để repo còn file cũ của bản trước vẫn build được -->
+    <string name="a11y_desc">Foldless</string>
 </resources>

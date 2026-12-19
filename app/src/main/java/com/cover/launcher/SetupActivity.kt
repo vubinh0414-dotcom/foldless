@@ -32,6 +32,48 @@ class SetupActivity : AppCompatActivity() {
         }
     }
 
+    private val createBackup = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val app = applicationContext
+            Thread {
+                val ok = try {
+                    app.contentResolver.openOutputStream(uri, "wt")?.use {
+                        it.write(Backup.export(app).toByteArray())
+                    } != null
+                } catch (e: Exception) {
+                    false
+                }
+                runOnUiThread { toast(if (ok) "Đã sao lưu giao diện" else "Không ghi được file") }
+            }.start()
+        }
+    }
+
+    private val restoreBackup = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val app = applicationContext
+            Thread {
+                val ok = try {
+                    val text = app.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes().toString(Charsets.UTF_8)
+                    }
+                    text != null && Backup.import(app, text)
+                } catch (e: Exception) {
+                    false
+                }
+                runOnUiThread {
+                    toast(if (ok) "Đã khôi phục, mở lại màn hình chính để thấy" else "File sao lưu không hợp lệ")
+                    render()
+                }
+            }.start()
+        }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         content = LinearLayout(this).apply {
@@ -69,6 +111,14 @@ class SetupActivity : AppCompatActivity() {
         }
         addText(
             "Khi app bị Samsung thu nhỏ (dải đen ở đáy), Foldless tự bấm nút ⤢ giúp. Cần Shizuku.",
+            12f, dim = true
+        )
+
+        addText("Sao lưu giao diện", 16f, bold = true)
+        addButton("Sao lưu ra file") { createBackup.launch("foldless-backup.json") }
+        addButton("Khôi phục từ file") { restoreBackup.launch(arrayOf("application/json", "*/*")) }
+        addText(
+            "Lưu app đã ẩn, folder, thứ tự sắp xếp, hình nền và tùy chọn. Khôi phục sẽ ghi đè giao diện hiện tại.",
             12f, dim = true
         )
 
