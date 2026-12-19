@@ -19,6 +19,7 @@ import android.os.UserManager
 import android.view.DragEvent
 import android.view.Display
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -39,6 +40,8 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import java.util.UUID
 import java.util.concurrent.Executors
+
+const val ROWS = 3
 
 class MainActivity : AppCompatActivity(), DragHost {
 
@@ -66,6 +69,10 @@ class MainActivity : AppCompatActivity(), DragHost {
     private var allApps: List<AppItem> = emptyList()
     private var entries: List<Entry> = emptyList()
     private var selecting = false
+    private var reordering = false
+    private lateinit var btnHide: View
+    private lateinit var btnFolder: TextView
+    private lateinit var btnCancel: TextView
     private val selected = LinkedHashSet<String>()
 
     private val pageAdapter = PageAdapter(
@@ -103,6 +110,10 @@ class MainActivity : AppCompatActivity(), DragHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Màn hình ngoài có "cutout" ảo ở đáy; không khai báo mode này thì Samsung letterbox app (letterboxReason=DISPLAY_CUTOUT)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
         setContentView(R.layout.activity_main)
 
         launcherApps = getSystemService(LauncherApps::class.java)
@@ -120,9 +131,12 @@ class MainActivity : AppCompatActivity(), DragHost {
         val bottomBar = findViewById<View>(R.id.bottomBar)
 
         findViewById<View>(R.id.menuBtn).setOnClickListener { showMainMenu(it) }
-        findViewById<View>(R.id.btnHide).setOnClickListener { hideSelected() }
-        findViewById<View>(R.id.btnFolder).setOnClickListener { promptFolder() }
-        findViewById<View>(R.id.btnCancel).setOnClickListener { stopSelecting() }
+        btnHide = findViewById(R.id.btnHide)
+        btnFolder = findViewById(R.id.btnFolder)
+        btnCancel = findViewById(R.id.btnCancel)
+        btnHide.setOnClickListener { hideSelected() }
+        btnFolder.setOnClickListener { promptFolder() }
+        btnCancel.setOnClickListener { if (reordering) stopReordering() else stopSelecting() }
         findViewById<View>(R.id.edgeLeft).setOnDragListener(edgeListener(-1))
         findViewById<View>(R.id.edgeRight).setOnDragListener(edgeListener(1))
 
@@ -136,7 +150,13 @@ class MainActivity : AppCompatActivity(), DragHost {
             val rects = insets.displayCutout?.boundingRects ?: emptyList()
             strip.applyCutout(rects, resources.displayMetrics.widthPixels)
             val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            bottomBar.setPadding(0, 0, 0, nav.bottom)
+            // Nếu app được vẽ tràn xuống vùng cutout ở đáy (nút ⤢ của Samsung), chừa chỗ cho nó
+            val w = root.width
+            val h = root.height
+            val boxLeft = rects.filter { it.top in (h / 2) until h && it.bottom >= h - 2 }
+                .minOfOrNull { it.left }
+            val endPad = if (boxLeft != null && w > 0) w - boxLeft + dp(4) else 0
+            bottomBar.setPadding(0, 0, endPad, maxOf(nav.bottom, if (boxLeft != null) dp(12) else 0))
             insets
         }
 
@@ -153,6 +173,7 @@ class MainActivity : AppCompatActivity(), DragHost {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    reordering -> stopReordering()
                     selecting -> stopSelecting()
                     pager.currentItem != 0 -> pager.currentItem = 0
                     else -> finish()
@@ -260,14 +281,22 @@ class MainActivity : AppCompatActivity(), DragHost {
         }
         val appEntries: List<Entry> = visible.filter { it.key !in inFolder }.map { Entry.App(it) }
 
-        entries = folderEntries.sortedBy { it.label.lowercase() } + appEntries
+        val default = folderEntries.sortedBy { it.label.lowercase() } + appEntries
+        val order = prefs.order
+        entries = if (order.isEmpty()) default else {
+            val idx = HashMap<String, Int>()
+            order.forEachIndexed { i, k -> idx[k] = i }
+            // phần tử đã có trong thứ tự tùy chỉnh theo thứ tự đó, phần tử mới ra cuối
+            val (known, fresh) = default.partition { it.key in idx }
+            known.sortedBy { idx[it.key]!! } + fresh
+        }
         rebuildPages()
     }
 
     private fun rebuildPages() {
         val h = pager.height
         if (h <= 0) return
-        val rows = maxOf(1, h / dp(88))
+        val rows = ROWS
         val cellH = h / rows
         val pages = entries.chunked(rows * COLUMNS)
         val keep = pager.currentItem.coerceAtMost(maxOf(0, pages.size - 1))
@@ -300,13 +329,13 @@ class MainActivity : AppCompatActivity(), DragHost {
 
     private fun onEntryClick(e: Entry) {
         when (e) {
-            is Entry.App -> if (selecting) toggle(e.item.key) else launch(e.item)
-            is Entry.Folder -> if (!selecting) showFolder(e)
+            is Entry.App -> if (reordering) Unit else if (selecting) toggle(e.item.key) else launch(e.item)
+            is Entry.Folder -> if (!selecting && !reordering) showFolder(e)
         }
     }
 
     private fun onEntryLong(anchor: View, e: Entry) {
-        if (selecting) return
+        if (selecting || reordering) return
         popup?.dismiss()
         val pm = PopupMenu(this, anchor)
         when (e) {
@@ -346,12 +375,20 @@ class MainActivity : AppCompatActivity(), DragHost {
         val pm = PopupMenu(this, anchor)
         pm.menu.add(0, 1, 0, "Chọn nhiều app")
         pm.menu.add(0, 2, 1, "App đã ẩn ($hiddenCount)")
-        pm.menu.add(0, 3, 2, "Cài đặt, hình nền")
+        pm.menu.add(0, 4, 2, "Sắp xếp app (kéo thả)")
+        pm.menu.add(0, 5, 3, "Xếp lại theo tên A-Z")
+        pm.menu.add(0, 3, 4, "Cài đặt, hình nền")
         pm.setOnMenuItemClickListener { mi ->
             when (mi.itemId) {
                 1 -> startSelecting(null)
                 2 -> showHidden()
                 3 -> startActivity(Intent(this, SetupActivity::class.java))
+                4 -> startReordering()
+                5 -> {
+                    prefs.order = emptyList()
+                    rebuildEntries()
+                    toast("Đã xếp theo tên")
+                }
             }
             true
         }
@@ -362,12 +399,36 @@ class MainActivity : AppCompatActivity(), DragHost {
     // ------------------------------------------------------------ chọn nhiều
 
     private fun startSelecting(key: String?) {
+        reordering = false
+        setBarMode(false)
         selecting = true
         selected.clear()
         if (key != null) selected.add(key)
         selectBar.visibility = View.VISIBLE
         updateSelectBar()
         pageAdapter.refresh()
+    }
+
+    private fun setBarMode(reorder: Boolean) {
+        btnHide.visibility = if (reorder) View.GONE else View.VISIBLE
+        btnFolder.visibility = if (reorder) View.GONE else View.VISIBLE
+        btnCancel.text = if (reorder) "Xong" else "Hủy"
+    }
+
+    private fun startReordering() {
+        // chốt thứ tự đang thấy làm thứ tự tùy chỉnh
+        prefs.order = entries.map { it.key }
+        reordering = true
+        setBarMode(true)
+        selectCount.text = "Kéo để đổi chỗ"
+        selectBar.visibility = View.VISIBLE
+        toast("Giữ một app rồi kéo thả vào vị trí muốn đặt")
+    }
+
+    private fun stopReordering() {
+        reordering = false
+        selectBar.visibility = View.GONE
+        setBarMode(false)
     }
 
     private fun stopSelecting() {
@@ -384,7 +445,7 @@ class MainActivity : AppCompatActivity(), DragHost {
     }
 
     private fun updateSelectBar() {
-        selectCount.text = "Đã chọn ${selected.size}"
+        selectCount.text = "Chọn ${selected.size}"
     }
 
     private fun hideSelected() {
@@ -582,7 +643,17 @@ class MainActivity : AppCompatActivity(), DragHost {
         popup = null
     }
 
-    override fun onDropped(dragged: Entry.App, target: Entry) {
+    override fun onDropped(dragged: Entry, target: Entry) {
+        if (reordering) {
+            val keys = entries.map { it.key }.toMutableList()
+            val to = keys.indexOf(target.key)
+            if (to < 0 || !keys.remove(dragged.key)) return
+            keys.add(to.coerceAtMost(keys.size), dragged.key)
+            prefs.order = keys
+            rebuildEntries()
+            return
+        }
+        if (dragged !is Entry.App) return
         val folders = prefs.loadFolders()
         for (f in folders) f.keys.remove(dragged.key)
         when (target) {
@@ -656,7 +727,13 @@ class MainActivity : AppCompatActivity(), DragHost {
         val userId = if (item.isWork) userIdOf(item.user) else 0
         io.execute {
             val msg = try {
-                val (code, out) = ShizukuShell.startOnDisplay(displayId, item.component, userId)
+                var (code, out) = ShizukuShell.startOnDisplay(displayId, item.component, userId, true)
+                if (code != 0 || out.contains("Error:") || out.contains("Exception")) {
+                    // máy không nhận --windowingMode thì mở kiểu thường
+                    val r = ShizukuShell.startOnDisplay(displayId, item.component, userId, false)
+                    code = r.first
+                    out = r.second
+                }
                 if (code != 0 || out.contains("Error:") || out.contains("Exception")) {
                     out.trim().take(200)
                 } else {

@@ -14,7 +14,7 @@ import androidx.core.content.ContextCompat
 
 /** Biến mọi icon app thành hình tròn. App work profile có huy hiệu cặp táp tự vẽ. */
 object RoundIcon {
-    const val SIZE = 144
+    const val SIZE = 192
     private val PLATE = Color.rgb(58, 58, 60)
 
     fun make(ctx: Context, src: Drawable, work: Boolean): Drawable {

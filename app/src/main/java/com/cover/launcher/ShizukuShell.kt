@@ -55,8 +55,15 @@ object ShizukuShell {
     }
 
     /** Mở activity trên màn hình displayId. userId khác 0 dùng cho app work profile. */
-    fun startOnDisplay(displayId: Int, component: ComponentName, userId: Int): Pair<Int, String> {
+    fun startOnDisplay(
+        displayId: Int,
+        component: ComponentName,
+        userId: Int,
+        fullscreen: Boolean = false
+    ): Pair<Int, String> {
         val user = if (userId != 0) "--user $userId " else ""
-        return exec("am start ${user}--display $displayId -n '${component.flattenToString()}'")
+        // windowingMode 1 = fullscreen
+        val mode = if (fullscreen) "--windowingMode 1 " else ""
+        return exec("am start ${user}--display $displayId ${mode}-n '${component.flattenToString()}'")
     }
 }

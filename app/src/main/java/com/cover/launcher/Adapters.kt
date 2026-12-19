@@ -38,7 +38,7 @@ sealed class Entry {
 interface DragHost {
     fun canDrag(): Boolean
     fun onDragBegin()
-    fun onDropped(dragged: Entry.App, target: Entry)
+    fun onDropped(dragged: Entry, target: Entry)
 }
 
 private fun iconOf(ctx: Context, e: Entry): Drawable = when (e) {
@@ -62,6 +62,7 @@ class AppsAdapter(
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val icon: ImageView = v.findViewById(R.id.icon)
+        val box: View = v.findViewById(R.id.iconBox)
         val label: TextView = v.findViewById(R.id.label)
         val check: TextView = v.findViewById(R.id.check)
         var armed = false
@@ -72,7 +73,16 @@ class AppsAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
         v.layoutParams = v.layoutParams.apply { height = cellH }
-        return VH(v)
+        val vh = VH(v)
+        // icon to theo kích thước ô: ~60% bề rộng ô, không quá 60% chiều cao ô
+        val w = if (parent.width > 0) parent.width - parent.paddingLeft - parent.paddingRight
+        else parent.resources.displayMetrics.widthPixels
+        val size = minOf(w / COLUMNS * 0.60f, cellH * 0.60f).toInt()
+        vh.box.layoutParams = vh.box.layoutParams.apply {
+            width = size
+            height = size
+        }
+        return vh
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -116,12 +126,12 @@ class AppsAdapter(
                 h.armed = false
             }
             MotionEvent.ACTION_MOVE -> {
-                if (h.armed && e is Entry.App && host?.canDrag() == true) {
+                if (h.armed && host?.canDrag() == true) {
                     val slop = ViewConfiguration.get(view.context).scaledTouchSlop
                     if (abs(ev.rawX - h.downX) > slop || abs(ev.rawY - h.downY) > slop) {
                         h.armed = false
                         host.onDragBegin()
-                        val clip = ClipData.newPlainText("app", e.key)
+                        val clip = ClipData.newPlainText("entry", e.key)
                         view.startDragAndDrop(clip, View.DragShadowBuilder(view), e, 0)
                     }
                 }
@@ -131,7 +141,7 @@ class AppsAdapter(
     }
 
     private fun handleDrag(view: View, ev: DragEvent, target: Entry): Boolean {
-        val dragged = ev.localState as? Entry.App
+        val dragged = ev.localState as? Entry
         val valid = dragged != null && dragged.key != target.key
         return when (ev.action) {
             DragEvent.ACTION_DRAG_STARTED -> dragged != null

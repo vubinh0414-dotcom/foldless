@@ -16,6 +16,13 @@ class LauncherPrefs(ctx: Context) {
             sp.edit().putStringSet(KEY_HIDDEN, value.toSet()).apply()
         }
 
+    /** Thứ tự tự sắp xếp (khóa của app và "folder:id"). Rỗng nghĩa là xếp theo tên. */
+    var order: List<String>
+        get() = sp.getString(KEY_ORDER, null)?.split("\n")?.filter { it.isNotEmpty() } ?: emptyList()
+        set(value) {
+            sp.edit().putString(KEY_ORDER, value.joinToString("\n")).apply()
+        }
+
     fun loadFolders(): MutableList<FolderData> {
         val s = sp.getString(KEY_FOLDERS, null) ?: return mutableListOf()
         return try {
@@ -47,5 +54,6 @@ class LauncherPrefs(ctx: Context) {
     private companion object {
         const val KEY_HIDDEN = "hidden"
         const val KEY_FOLDERS = "folders"
+        const val KEY_ORDER = "order"
     }
 }

@@ -10,6 +10,7 @@
     android:paddingHorizontal="2dp">
 
     <FrameLayout
+        android:id="@+id/iconBox"
         android:layout_width="52dp"
         android:layout_height="52dp">
 
@@ -41,5 +42,5 @@
         android:gravity="center"
         android:maxLines="1"
         android:textColor="@color/white"
-        android:textSize="11sp" />
+        android:textSize="12sp" />
 </LinearLayout>
